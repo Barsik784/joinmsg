@@ -3,6 +3,7 @@ package org.barsik784.joinmsg;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
@@ -15,6 +16,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 
 public class JoinMsg implements ModInitializer {
@@ -29,27 +31,69 @@ public class JoinMsg implements ModInitializer {
                 "&7Сейчас на сервере: &f{online}/{max}");
         // Сообщение остальным игрокам; "" = выключено
         String toOthers = "";
+        // Интервал объявлений в секундах; 0 = выключено
+        int intervalSeconds = 0;
+        // Объявления всем, по одному по очереди
+        List<String> announcements = List.of(
+                "&eНе забывайте сохранять координаты дома!",
+                "&bПриятной игры!");
     }
+
+    private static Config cached = new Config();
+    private static FileTime cachedTime;
+
+    private int ticks;
+    private int next;
+    private long lastSent = System.nanoTime();
 
     @Override
     public void onInitialize() {
         load(); // создаёт конфиг при первом запуске
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> greet(handler.player, server));
+        ServerTickEvents.END_SERVER_TICK.register(this::tick);
     }
 
-    // Читается при каждом входе, поэтому правки применяются без перезапуска
+    // Перечитывается только после изменения файла, перезапуск не нужен
     private static Config load() {
         try {
             if (Files.notExists(FILE)) {
                 Files.createDirectories(FILE.getParent());
                 Files.writeString(FILE, GSON.toJson(new Config()), StandardCharsets.UTF_8);
             }
-            Config config = GSON.fromJson(Files.readString(FILE, StandardCharsets.UTF_8), Config.class);
-            if (config != null) return config;
+            FileTime time = Files.getLastModifiedTime(FILE);
+            if (!time.equals(cachedTime)) {
+                cachedTime = time;
+                cached = new Config(); // на случай ошибки в файле
+                Config config = GSON.fromJson(Files.readString(FILE, StandardCharsets.UTF_8), Config.class);
+                if (config != null) cached = config;
+            }
         } catch (IOException | RuntimeException e) {
             LOG.error("Ошибка в {}, использую настройки по умолчанию", FILE, e);
         }
-        return new Config();
+        return cached;
+    }
+
+    private void tick(MinecraftServer server) {
+        if (++ticks % 20 != 0) return; // проверяем примерно раз в секунду
+        Config config = load();
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
+        long now = System.nanoTime();
+        // пока сервер пуст или объявления выключены, отсчёт начинается заново
+        if (config.intervalSeconds <= 0 || config.announcements == null
+                || config.announcements.isEmpty() || players.isEmpty()) {
+            lastSent = now;
+            return;
+        }
+        if (now - lastSent < config.intervalSeconds * 1_000_000_000L) return;
+        lastSent = now;
+
+        int index = Math.floorMod(next++, config.announcements.size());
+        String line = config.announcements.get(index);
+        if (line == null) return;
+        int max = server.getPlayerList().getMaxPlayers();
+        for (ServerPlayer player : players) {
+            player.sendSystemMessage(format(line, player.getName().getString(), players.size(), max));
+        }
     }
 
     private static void greet(ServerPlayer player, MinecraftServer server) {
