@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "joinmsg",
+  "version": "1.0.0",
+  "name": "JoinMsg",
+  "authors": ["Barsik784"],
+  "environment": "*",
+  "entrypoints": { "main": ["org.barsik784.joinmsg.JoinMsg"] },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
