@@ -28,7 +28,8 @@ public class JoinMsg implements ModInitializer {
         // Сообщения только вошедшему игроку, каждая строка отдельно
         List<String> toPlayer = List.of(
                 "&aПривет, {player}!",
-                "&7Сейчас на сервере: &f{online}/{max}");
+                "&7Сейчас на сервере: &f{online}/{max}",
+                "&7Сервер работает: &f{uptime}");
         // Сообщение остальным игрокам; "" = выключено
         String toOthers = "";
         // Интервал объявлений в секундах; 0 = выключено
@@ -38,6 +39,8 @@ public class JoinMsg implements ModInitializer {
                 "&eНе забывайте сохранять координаты дома!",
                 "&bПриятной игры!");
     }
+
+    private static final long STARTED = System.currentTimeMillis();
 
     private static Config cached = new Config();
     private static FileTime cachedTime;
@@ -117,10 +120,22 @@ public class JoinMsg implements ModInitializer {
         }
     }
 
+    // Время с запуска сервера, например "1 д 2 ч 5 мин"
+    private static String uptime() {
+        long minutes = (System.currentTimeMillis() - STARTED) / 60_000;
+        long days = minutes / 1440;
+        long hours = minutes / 60 % 24;
+        String result = (minutes % 60) + " мин";
+        if (days > 0 || hours > 0) result = hours + " ч " + result;
+        if (days > 0) result = days + " д " + result;
+        return result;
+    }
+
     private static Component format(String text, String name, int online, int max) {
         return Component.literal(text
                 .replaceAll("&([0-9a-fk-or])", "§$1")
                 .replace("{player}", name)
+                .replace("{uptime}", uptime())
                 .replace("{online}", String.valueOf(online))
                 .replace("{max}", String.valueOf(max)));
     }
